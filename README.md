@@ -76,6 +76,8 @@ Each sync cycle:
 4. Fetches AI-enhanced notes + transcript for new/updated meetings
 5. Writes a markdown file with YAML frontmatter to the target folder
 
+If credentials have expired, the service now attempts `granola auth login` automatically once and retries the sync cycle. This works when the Granola desktop app is already signed in. If auto re-login still fails, a notification is sent.
+
 State is stored at `~/.granola-sync/state.json`. Only changed meetings trigger API calls, keeping the service lightweight.
 
 ## Output format

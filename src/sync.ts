@@ -1,18 +1,61 @@
 import * as fs from "fs";
 import * as path from "path";
 import type { Config, FolderMapping } from "./config";
-import { listMeetings, getEnhancedNotes, getTranscript, type GranolaMeeting } from "./granola";
+import { listMeetings, getEnhancedNotes, getTranscript, login, type GranolaMeeting } from "./granola";
 import { buildFilename, buildMarkdown } from "./markdown";
 import { sendNotification } from "./notify";
 import { loadState, saveState, needsUpdate, type SyncState } from "./state";
 
 export async function runSync(config: Config): Promise<void> {
   const state = loadState();
+  let totals: SyncResult = { synced: 0, skipped: 0, errors: 0 };
+
+  const firstPass = await syncAllFolders(config, state);
+  totals = addResults(totals, firstPass);
+
+  if (firstPass.authFailed) {
+    console.warn("Authentication expired. Attempting automatic re-login...");
+    const reLoginOk = await attemptAutoLogin();
+
+    if (reLoginOk) {
+      const retryPass = await syncAllFolders(config, state);
+      totals = addResults(totals, retryPass);
+
+      if (retryPass.authFailed) {
+        console.error("Authentication still failed after auto re-login.");
+        sendNotification(
+          "Granola Sync: Auth Expired",
+          "Automatic re-login failed. Open Granola desktop, then run sync again.",
+        );
+      }
+    } else {
+      sendNotification(
+        "Granola Sync: Auth Expired",
+        "Automatic re-login failed. Open Granola desktop, then run sync again.",
+      );
+    }
+  }
+
+  saveState(state);
+
+  const timestamp = new Date().toISOString();
+  console.log(`[${timestamp}] Sync complete: ${totals.synced} synced, ${totals.skipped} unchanged, ${totals.errors} errors`);
+}
+
+interface SyncResult {
+  synced: number;
+  skipped: number;
+  errors: number;
+}
+
+interface SyncPassResult extends SyncResult {
+  authFailed: boolean;
+}
+
+async function syncAllFolders(config: Config, state: SyncState): Promise<SyncPassResult> {
   let synced = 0;
   let skipped = 0;
   let errors = 0;
-
-  let authFailed = false;
 
   for (const mapping of config.folderMappings) {
     try {
@@ -24,31 +67,33 @@ export async function runSync(config: Config): Promise<void> {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`Error syncing folder "${mapping.granolaFolderName}": ${msg}`);
       if (isAuthError(msg)) {
-        authFailed = true;
-        break;
+        return { synced, skipped, errors, authFailed: true };
       }
       errors++;
     }
   }
 
-  if (authFailed) {
-    console.error("Authentication failed. Run: granola auth login");
-    sendNotification(
-      "Granola Sync: Auth Expired",
-      "Run 'granola auth login' in your terminal to re-authenticate.",
-    );
-  }
-
-  saveState(state);
-
-  const timestamp = new Date().toISOString();
-  console.log(`[${timestamp}] Sync complete: ${synced} synced, ${skipped} unchanged, ${errors} errors`);
+  return { synced, skipped, errors, authFailed: false };
 }
 
-interface SyncResult {
-  synced: number;
-  skipped: number;
-  errors: number;
+function addResults(base: SyncResult, next: SyncResult): SyncResult {
+  return {
+    synced: base.synced + next.synced,
+    skipped: base.skipped + next.skipped,
+    errors: base.errors + next.errors,
+  };
+}
+
+async function attemptAutoLogin(): Promise<boolean> {
+  try {
+    await login();
+    console.log("Automatic re-login succeeded.");
+    return true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`Automatic re-login failed: ${msg}`);
+    return false;
+  }
 }
 
 async function syncFolder(
@@ -75,6 +120,9 @@ async function syncFolder(
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`  Error syncing "${meeting.title}" (${meeting.id}): ${msg}`);
+      if (isAuthError(msg)) {
+        throw err;
+      }
       errors++;
     }
   }
