@@ -46,10 +46,7 @@ export async function getEnhancedNotes(meetingId: string): Promise<string> {
   try {
     const { stdout } = await exec(["meeting", "enhanced", meetingId, "--no-pager"]);
     return stdout.trim();
-  } catch (err) {
-    if (isAuthError(err)) {
-      throw err;
-    }
+  } catch {
     return "";
   }
 }
@@ -58,10 +55,7 @@ export async function getTranscript(meetingId: string): Promise<string> {
   try {
     const { stdout } = await exec(["meeting", "transcript", meetingId, "--no-pager"]);
     return stdout.trim();
-  } catch (err) {
-    if (isAuthError(err)) {
-      throw err;
-    }
+  } catch {
     return "";
   }
 }
@@ -73,10 +67,4 @@ export async function getMeetingDetail(meetingId: string): Promise<GranolaMeetin
 
 export async function login(): Promise<void> {
   await exec(["auth", "login"]);
-}
-
-function isAuthError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err);
-  const lower = message.toLowerCase();
-  return lower.includes("authentication") || lower.includes("unauthorized") || lower.includes("auth") || lower.includes("401") || lower.includes("credential");
 }

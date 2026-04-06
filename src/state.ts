@@ -30,5 +30,6 @@ export function saveState(state: SyncState): void {
 export function needsUpdate(state: SyncState, meetingId: string, updatedAt: string): boolean {
   const existing = state.meetings[meetingId];
   if (!existing) return true;
+  if (!fs.existsSync(existing.filePath)) return true;
   return existing.updatedAt !== updatedAt;
 }
