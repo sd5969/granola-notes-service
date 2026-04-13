@@ -32,6 +32,19 @@ export interface GranolaMeeting {
   };
 }
 
+export interface GranolaFolder {
+  id: string;
+  name: string;
+  title?: string;
+  created_at?: string;
+  document_count?: number;
+}
+
+export async function listFolders(): Promise<GranolaFolder[]> {
+  const { stdout } = await exec(["folder", "list", "--output", "json"]);
+  return JSON.parse(stdout);
+}
+
 export async function listMeetings(folderId: string): Promise<GranolaMeeting[]> {
   const { stdout } = await exec(["meeting", "list", "--folder", folderId, "--output", "json", "--limit", "100"]);
   return JSON.parse(stdout);

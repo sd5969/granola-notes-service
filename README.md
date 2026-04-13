@@ -40,6 +40,21 @@ To find your folder IDs:
 granola folder list --output json
 ```
 
+### Interactive config manager
+
+Use the built-in CLI helper to keep mappings up to date:
+
+```bash
+npm run build
+npm run config
+```
+
+It can:
+- show Granola folders that exist but are not mapped yet
+- add mappings for newly created Granola folders
+- remap existing folders to a different local target path
+- suggest target paths for new folders based on your current mapping patterns
+
 ## Usage
 
 ### Manual sync
