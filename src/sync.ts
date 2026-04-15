@@ -109,7 +109,10 @@ async function syncFolder(
   console.log(`  Folder "${mapping.granolaFolderName}": ${meetings.length} meetings found`);
 
   for (const meeting of meetings) {
-    if (!needsUpdate(state, meeting.id, meeting.updated_at)) {
+    if (!needsUpdate(state, meeting.id, meeting.updated_at, {
+      includeEnhanced: config.includeEnhanced,
+      createdAt: meeting.created_at,
+    })) {
       skipped++;
       continue;
     }
@@ -137,6 +140,7 @@ async function syncMeeting(
   state: SyncState,
 ): Promise<void> {
   fs.mkdirSync(targetPath, { recursive: true });
+  const syncedAt = new Date().toISOString();
 
   const [enhanced, transcript] = await Promise.all([
     config.includeEnhanced ? getEnhancedNotes(meeting.id) : Promise.resolve(""),
@@ -160,6 +164,8 @@ async function syncMeeting(
   state.meetings[meeting.id] = {
     updatedAt: meeting.updated_at,
     filePath,
+    hadEnhancedNotes: config.includeEnhanced ? enhanced.trim().length > 0 : existing?.hadEnhancedNotes,
+    lastEnhancedAttemptAt: config.includeEnhanced ? syncedAt : existing?.lastEnhancedAttemptAt,
   };
 }
 

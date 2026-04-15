@@ -91,6 +91,10 @@ Each sync cycle:
 4. Fetches AI-enhanced notes + transcript for new/updated meetings
 5. Writes a markdown file with YAML frontmatter to the target folder
 
+If a meeting is first synced before Granola finishes generating AI-enhanced notes, the service now retries recent meetings that are still missing enhanced notes and backfills the markdown once those notes become available.
+
+Some Granola notes expose the visible app summary only through exported meeting metadata instead of the `meeting enhanced` CLI output. The sync now falls back to that exported summary panel when needed.
+
 If credentials have expired, the service now attempts `granola auth login` automatically once and retries the sync cycle. This works when the Granola desktop app is already signed in. If auto re-login still fails, a notification is sent.
 
 State is stored at `~/.granola-sync/state.json`. Only changed meetings trigger API calls, keeping the service lightweight.
