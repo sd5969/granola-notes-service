@@ -69,7 +69,7 @@ export async function listAllMeetings(limit = 100): Promise<GranolaMeeting[]> {
 export async function getEnhancedNotes(meetingId: string): Promise<string> {
   try {
     const { stdout } = await exec(["meeting", "enhanced", meetingId, "--no-pager"]);
-    const enhanced = stdout.trim();
+    const enhanced = stripGranolaChatLink(stdout.trim());
     if (enhanced) {
       return enhanced;
     }
@@ -79,10 +79,21 @@ export async function getEnhancedNotes(meetingId: string): Promise<string> {
 
   try {
     const detail = await getMeetingDetail(meetingId);
-    return extractSummaryFromExport(detail);
+    return stripGranolaChatLink(extractSummaryFromExport(detail));
   } catch {
     return "";
   }
+}
+
+function stripGranolaChatLink(text: string): string {
+  if (!text) return text;
+  // Granola appends a "Chat with meeting transcript: https://notes.granola.ai/t/<id>"
+  // footer (sometimes wrapped in markdown link syntax) to enhanced notes. Strip it.
+  const cleaned = text
+    .replace(/^.*chat with meeting transcript.*$\n?/gim, "")
+    .replace(/^\s*https?:\/\/notes\.granola\.ai\/\S+\s*$\n?/gim, "")
+    .replace(/\n{3,}/g, "\n\n");
+  return cleaned.trim();
 }
 
 export async function getTranscript(meetingId: string): Promise<string> {
