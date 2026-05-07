@@ -8,30 +8,36 @@ import { loadState, saveState, needsUpdate, type SyncState } from "./state";
 
 export async function runSync(config: Config): Promise<void> {
   const state = loadState();
-  let totals: SyncResult = { synced: 0, skipped: 0, errors: 0 };
 
+  const loginOk = await attemptAutoLogin();
+  if (!loginOk) {
+    sendNotification(
+      "Granola Sync: Auth Expired",
+      "Re-login failed. Open Granola desktop, then run sync again.",
+    );
+    return;
+  }
+
+  let totals: SyncResult = { synced: 0, skipped: 0, errors: 0 };
   const firstPass = await syncAllFolders(config, state);
   totals = addResults(totals, firstPass);
 
   if (firstPass.authFailed) {
-    console.warn("Authentication expired. Attempting automatic re-login...");
+    console.warn("Authentication expired mid-sync. Attempting re-login...");
     const reLoginOk = await attemptAutoLogin();
-
     if (reLoginOk) {
       const retryPass = await syncAllFolders(config, state);
       totals = addResults(totals, retryPass);
-
       if (retryPass.authFailed) {
-        console.error("Authentication still failed after auto re-login.");
         sendNotification(
           "Granola Sync: Auth Expired",
-          "Automatic re-login failed. Open Granola desktop, then run sync again.",
+          "Re-login failed. Open Granola desktop, then run sync again.",
         );
       }
     } else {
       sendNotification(
         "Granola Sync: Auth Expired",
-        "Automatic re-login failed. Open Granola desktop, then run sync again.",
+        "Re-login failed. Open Granola desktop, then run sync again.",
       );
     }
   }
