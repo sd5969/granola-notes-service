@@ -1,51 +1,31 @@
 import * as fs from "fs";
 import * as path from "path";
 import type { Config, FolderMapping } from "./config";
-import { listMeetings, getEnhancedNotes, getTranscript, login, type GranolaMeeting } from "./granola";
+import { listMeetings, getEnhancedNotes, getTranscript, type GranolaMeeting } from "./granola";
 import { buildFilename, buildMarkdown } from "./markdown";
 import { sendNotification } from "./notify";
 import { loadState, saveState, needsUpdate, type SyncState } from "./state";
 
 export async function runSync(config: Config): Promise<void> {
   const state = loadState();
-
-  const loginOk = await attemptAutoLogin();
-  if (!loginOk) {
-    sendNotification(
-      "Granola Sync: Auth Expired",
-      "Re-login failed. Open Granola desktop, then run sync again.",
-    );
-    return;
-  }
-
-  let totals: SyncResult = { synced: 0, skipped: 0, errors: 0 };
-  const firstPass = await syncAllFolders(config, state);
-  totals = addResults(totals, firstPass);
-
-  if (firstPass.authFailed) {
-    console.warn("Authentication expired mid-sync. Attempting re-login...");
-    const reLoginOk = await attemptAutoLogin();
-    if (reLoginOk) {
-      const retryPass = await syncAllFolders(config, state);
-      totals = addResults(totals, retryPass);
-      if (retryPass.authFailed) {
-        sendNotification(
-          "Granola Sync: Auth Expired",
-          "Re-login failed. Open Granola desktop, then run sync again.",
-        );
-      }
-    } else {
-      sendNotification(
-        "Granola Sync: Auth Expired",
-        "Re-login failed. Open Granola desktop, then run sync again.",
-      );
-    }
-  }
+  const result = await syncAllFolders(config, state);
 
   saveState(state);
 
   const timestamp = new Date().toISOString();
-  console.log(`[${timestamp}] Sync complete: ${totals.synced} synced, ${totals.skipped} unchanged, ${totals.errors} errors`);
+  console.log(`[${timestamp}] Sync complete: ${result.synced} synced, ${result.skipped} unchanged, ${result.errors} errors`);
+
+  if (result.authFailed) {
+    sendNotification(
+      "Granola Sync: Auth Expired",
+      "Run `granola auth login` to re-authenticate.",
+    );
+  } else if (result.errors > 0) {
+    sendNotification(
+      "Granola Sync: Errors",
+      `${result.errors} folder${result.errors === 1 ? "" : "s"} failed. Check ~/.granola-sync/logs for details.`,
+    );
+  }
 }
 
 interface SyncResult {
@@ -80,26 +60,6 @@ async function syncAllFolders(config: Config, state: SyncState): Promise<SyncPas
   }
 
   return { synced, skipped, errors, authFailed: false };
-}
-
-function addResults(base: SyncResult, next: SyncResult): SyncResult {
-  return {
-    synced: base.synced + next.synced,
-    skipped: base.skipped + next.skipped,
-    errors: base.errors + next.errors,
-  };
-}
-
-async function attemptAutoLogin(): Promise<boolean> {
-  try {
-    await login();
-    console.log("Automatic re-login succeeded.");
-    return true;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error(`Automatic re-login failed: ${msg}`);
-    return false;
-  }
 }
 
 async function syncFolder(
