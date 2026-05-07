@@ -1,31 +1,37 @@
 import * as fs from "fs";
 import * as path from "path";
 import type { Config, FolderMapping } from "./config";
-import { listMeetings, getEnhancedNotes, getTranscript, type GranolaMeeting } from "./granola";
+import { listMeetings, getEnhancedNotes, getTranscript, login, type GranolaMeeting } from "./granola";
 import { buildFilename, buildMarkdown } from "./markdown";
 import { sendNotification } from "./notify";
 import { loadState, saveState, needsUpdate, type SyncState } from "./state";
 
 export async function runSync(config: Config): Promise<void> {
   const state = loadState();
-  const result = await syncAllFolders(config, state);
-
-  saveState(state);
-
-  const timestamp = new Date().toISOString();
-  console.log(`[${timestamp}] Sync complete: ${result.synced} synced, ${result.skipped} unchanged, ${result.errors} errors`);
+  let result = await syncAllFolders(config, state);
 
   if (result.authFailed) {
-    sendNotification(
-      "Granola Sync: Auth Expired",
-      "Run `granola auth login` to re-authenticate.",
-    );
+    const reLoginOk = await attemptAutoLogin();
+    if (reLoginOk) {
+      result = await syncAllFolders(config, state);
+    }
+    if (!reLoginOk || result.authFailed) {
+      sendNotification(
+        "Granola Sync: Auth Expired",
+        "Run `granola auth login` to re-authenticate.",
+      );
+    }
   } else if (result.errors > 0) {
     sendNotification(
       "Granola Sync: Errors",
       `${result.errors} folder${result.errors === 1 ? "" : "s"} failed. Check ~/.granola-sync/logs for details.`,
     );
   }
+
+  saveState(state);
+
+  const timestamp = new Date().toISOString();
+  console.log(`[${timestamp}] Sync complete: ${result.synced} synced, ${result.skipped} unchanged, ${result.errors} errors`);
 }
 
 interface SyncResult {
@@ -60,6 +66,17 @@ async function syncAllFolders(config: Config, state: SyncState): Promise<SyncPas
   }
 
   return { synced, skipped, errors, authFailed: false };
+}
+
+async function attemptAutoLogin(): Promise<boolean> {
+  try {
+    await login();
+    return true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`Auto re-login failed: ${msg}`);
+    return false;
+  }
 }
 
 async function syncFolder(
