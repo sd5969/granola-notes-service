@@ -12,16 +12,17 @@ export async function runSync(config: Config): Promise<void> {
 
   if (result.authFailed) {
     const reLoginOk = await attemptAutoLogin();
-    if (reLoginOk) {
-      result = await syncAllFolders(config, state);
-    }
-    if (!reLoginOk || result.authFailed) {
+    if (!reLoginOk) {
       sendNotification(
         "Granola Sync: Auth Expired",
         "Run `granola auth login` to re-authenticate.",
       );
+    } else {
+      result = await syncAllFolders(config, state);
     }
-  } else if (result.errors > 0) {
+  }
+
+  if (result.errors > 0) {
     sendNotification(
       "Granola Sync: Errors",
       `${result.errors} folder${result.errors === 1 ? "" : "s"} failed. Check ~/.granola-sync/logs for details.`,
@@ -49,6 +50,8 @@ async function syncAllFolders(config: Config, state: SyncState): Promise<SyncPas
   let skipped = 0;
   let errors = 0;
 
+  let authFailed = false;
+
   for (const mapping of config.folderMappings) {
     try {
       const result = await syncFolder(mapping, config, state);
@@ -59,13 +62,14 @@ async function syncAllFolders(config: Config, state: SyncState): Promise<SyncPas
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`Error syncing folder "${mapping.granolaFolderName}": ${msg}`);
       if (isAuthError(msg)) {
-        return { synced, skipped, errors, authFailed: true };
+        authFailed = true;
+      } else {
+        errors++;
       }
-      errors++;
     }
   }
 
-  return { synced, skipped, errors, authFailed: false };
+  return { synced, skipped, errors, authFailed };
 }
 
 async function attemptAutoLogin(): Promise<boolean> {
