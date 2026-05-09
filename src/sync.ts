@@ -19,6 +19,12 @@ export async function runSync(config: Config): Promise<void> {
       );
     } else {
       result = await syncAllFolders(config, state);
+      if (result.authFailed) {
+        sendNotification(
+          "Granola Sync: Auth Expired",
+          "Auto-login did not resolve auth. Run `granola auth login` manually.",
+        );
+      }
     }
   }
 
